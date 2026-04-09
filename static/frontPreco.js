@@ -1,52 +1,49 @@
-const nomesMoedas = {
-    'bitcoin': 'Bitcoin',
-    'ethereum': 'Ethereum',
-    'solana': 'Solana',
-    'binancecoin': 'Binance Coin'
-};
-
-const formatadorBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+//VARIÁVEIS
+let moedasMonitoradas = ['bitcoin', 'ethereum', 'solana', 'binancecoin'];
+const nomesMoedas = { 'bitcoin': 'Bitcoin', 'ethereum': 'Ethereum', 'solana': 'Solana', 'binancecoin': 'Binance Coin' };
+let precosAtuais = {}; 
 let graficoAtual = null;
 
+const formatadorBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+
+//BUSCA DE PREÇOS E RENDERIZAÇÃO DOS CARDS
 async function buscarPrecos() {
     try {
-        const resposta = await fetch('/api/precos');
+        const url = `/api/precos?moedas=${moedasMonitoradas.join(',')}`;
+        const resposta = await fetch(url);
         const dados = await resposta.json();
         const grid = document.getElementById('grid-moedas');
         grid.innerHTML = '';
 
         for (const [idMoeda, info] of Object.entries(dados)) {
             if (idMoeda === 'error') continue;
-            if (!nomesMoedas[idMoeda]) continue; //mostra as 4 moedas escolhidas
 
             const preco = info.brl;
             const variacao = info.usd_24h_change;
+            precosAtuais[idMoeda] = preco; 
             
-            let corVariacao = "text-red-500 bg-red-50";
+            let corVariacao = "text-red-500 bg-red-50 dark:bg-red-900/30";
             let icone = "fa-arrow-trend-down";
             let sinal = "";
             
             if (variacao > 0) {
-                corVariacao = "text-emerald-500 bg-emerald-50";
+                corVariacao = "text-emerald-500 bg-emerald-50 dark:bg-emerald-900/30";
                 icone = "fa-arrow-trend-up";
                 sinal = "+";
             }
 
-            const nomeExibicao = nomesMoedas[idMoeda];
+            const nomeExibicao = nomesMoedas[idMoeda] || idMoeda.toUpperCase();
 
-            //VISUAL DO CARD
             const cardHTML = `
                 <div onclick="carregarGrafico('${idMoeda}', '${nomeExibicao}')" 
-                     class="bg-white rounded-2xl p-6 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.1)] border border-slate-100 hover:border-blue-300 hover:shadow-lg transition-all cursor-pointer group">
-                    
+                     class="bg-white dark:bg-slate-800 rounded-2xl p-6 shadow-sm border border-slate-100 dark:border-slate-700 hover:border-blue-400 transition-all cursor-pointer group">
                     <div class="flex justify-between items-start mb-4">
-                        <span class="text-slate-500 font-semibold text-sm uppercase tracking-wide group-hover:text-blue-600 transition-colors">${nomeExibicao}</span>
+                        <span class="text-slate-500 dark:text-slate-400 font-semibold text-sm uppercase tracking-wide group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">${nomeExibicao}</span>
                         <div class="px-2 py-1 rounded text-xs font-bold ${corVariacao} flex items-center gap-1">
                             <i class="fa-solid ${icone}"></i> ${sinal}${variacao.toFixed(2)}%
                         </div>
                     </div>
-                    
-                    <h2 class="text-3xl font-black text-slate-800">${formatadorBRL.format(preco)}</h2>
+                    <h2 class="text-3xl font-black">${formatadorBRL.format(preco)}</h2>
                 </div>
             `;
             grid.innerHTML += cardHTML;
@@ -54,16 +51,71 @@ async function buscarPrecos() {
 
         const agora = new Date();
         document.getElementById('ultima-atualizacao').innerHTML = `<i class="fa-solid fa-clock mr-2"></i>Atualizado às ${agora.toLocaleTimeString()}`;
+        
+        calcularConversao(); // Atualiza a calculadora
 
     } catch (erro) {
-        console.error("Erro ao buscar os preços:", erro);
+        console.error("Erro ao buscar preços:", erro);
     }
 }
 
-//ATUALIZAR O GRÁFICO NA PRÓPRIA TELA
+//ADICIONAR NOVA MOEDA
+
+function adicionarMoeda() {
+    const input = document.getElementById('input-busca');
+    const novaMoeda = input.value.trim().toLowerCase(); 
+
+    if (novaMoeda !== '' && !moedasMonitoradas.includes(novaMoeda)) {
+        moedasMonitoradas.push(novaMoeda); 
+        nomesMoedas[novaMoeda] = novaMoeda.toUpperCase(); 
+        
+        // Adiciona a moeda nova no select do conversor
+        const select = document.getElementById('calc-moeda');
+        const novaOption = document.createElement('option');
+        novaOption.value = novaMoeda;
+        novaOption.text = novaMoeda.toUpperCase();
+        select.appendChild(novaOption);
+
+        buscarPrecos(); 
+        input.value = ''; 
+    }
+}
+
+//CALCULADORA CONVERSOR
+function calcularConversao() {
+    const valorReais = parseFloat(document.getElementById('calc-input').value);
+    const moedaAlvo = document.getElementById('calc-moeda').value;
+    const resultadoSpan = document.getElementById('calc-resultado');
+
+    if (isNaN(valorReais) || valorReais <= 0 || !precosAtuais[moedaAlvo]) {
+        resultadoSpan.innerText = "0.000000";
+        return;
+    }
+
+    const valorConvertido = valorReais / precosAtuais[moedaAlvo];
+    resultadoSpan.innerText = valorConvertido.toFixed(6); 
+}
+
+//TEMA DARK / LIGHT
+function toggleTema() {
+    const htmlTag = document.documentElement;
+    const iconeTema = document.getElementById('icone-tema');
+
+    htmlTag.classList.toggle('dark'); 
+
+    if (htmlTag.classList.contains('dark')) {
+        iconeTema.classList.remove('fa-moon');
+        iconeTema.classList.add('fa-sun', 'text-yellow-400');
+    } else {
+        iconeTema.classList.remove('fa-sun', 'text-yellow-400');
+        iconeTema.classList.add('fa-moon');
+    }
+}
+
+
+//GRÁFICO
 async function carregarGrafico(idMoeda, nomeMoeda) {
     document.getElementById('titulo-grafico').innerText = `Carregando ${nomeMoeda}...`;
-
     try {
         const response = await fetch(`/api/historico/${idMoeda}`);
         const data = await response.json();
@@ -79,236 +131,142 @@ async function carregarGrafico(idMoeda, nomeMoeda) {
             labelsData.push(`${dataObj.getDate()}/${dataObj.getMonth()+1} ${dataObj.getHours()}:00`);
             valoresEixoY.push(ponto[1]);
         });
-
-        document.getElementById('titulo-grafico').innerText = `Tendência do ${nomeMoeda}`;
+        document.getElementById('titulo-grafico').innerText = `Tendência: ${nomeMoeda}`;
         desenharGrafico(labelsData, valoresEixoY);
-
     } catch (erro) {
         console.error("Erro ao carregar histórico", erro);
-        document.getElementById('titulo-grafico').innerText = "Aguarde o limite de taxa (Rate Limit) da API e tente novamente.";
+        document.getElementById('titulo-grafico').innerText = "Erro ao carregar gráfico. Tente novamente.";
     }
 }
 
 function desenharGrafico(labels, valores) {
     const ctx = document.getElementById('meuGrafico').getContext('2d');
+    if (graficoAtual) graficoAtual.destroy();
 
-    if (graficoAtual) {
-        graficoAtual.destroy();
-    }
-
-    //Gradiente para o fundo do gráfico 
     let gradient = ctx.createLinearGradient(0, 0, 0, 400);
-    gradient.addColorStop(0, 'rgba(37, 99, 235, 0.2)'); //azul mais forte no topo
-    gradient.addColorStop(1, 'rgba(37, 99, 235, 0)');   //transparente embaixo
+    gradient.addColorStop(0, 'rgba(37, 99, 235, 0.2)');
+    gradient.addColorStop(1, 'rgba(37, 99, 235, 0)');
 
     graficoAtual = new Chart(ctx, {
         type: 'line',
         data: {
             labels: labels,
-            datasets: [{
-                label: 'Preço R$',
-                data: valores,
-                borderColor: '#2563eb', //azul Tailwind (blue-600)
-                backgroundColor: gradient,
-                borderWidth: 3,
-                pointRadius: 0,
-                pointHoverRadius: 6, //bolinha aparece quando passa o mouse
-                fill: true,
-                tension: 0.4 //curva suave
-            }]
+            datasets: [{ label: 'Preço R$', data: valores, borderColor: '#2563eb', backgroundColor: gradient, borderWidth: 3, pointRadius: 0, fill: true, tension: 0.4 }]
         },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            interaction: {
-                intersect: false, //facilita passar o mouse
-                mode: 'index',
-            },
-            plugins: {
-                legend: { display: false },
-                tooltip: {
-                    backgroundColor: '#1e293b',
-                    padding: 12,
-                    titleFont: { size: 14 },
-                    bodyFont: { size: 14, weight: 'bold' },
-                    displayColors: false,
-                    callbacks: {
-                        label: function(context) {
-                            return formatadorBRL.format(context.raw);
-                        }
-                    }
-                }
-            },
-            scales: {
-                x: { grid: { display: false }, ticks: { color: '#94a3b8', maxTicksLimit: 6 } },
-                y: { grid: { color: '#f1f5f9', borderDash: [5, 5] }, ticks: { color: '#94a3b8' } }
-            }
-        }
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } } } }
     });
 }
 
-// INICIALIZAÇÃO
-buscarPrecos();
-setInterval(buscarPrecos, 20000); //20s para evitar o Rate Limit!
-
-// Carrega o gráfico do Bitcoin automaticamente ao abrir a página
-setTimeout(() => {
-    carregarGrafico('bitcoin', 'Bitcoin');
-}, 1000);
-
-// SPA
-
+//NAVEGAÇÃO DE ABAS (SPA)
 function mudarAba(abaId) {
-    //Oculta TODAS as telas principais
     const todasAsTelas = document.querySelectorAll('.aba-conteudo');
     todasAsTelas.forEach(tela => {
         tela.classList.remove('block');
         tela.classList.add('hidden');
     });
 
-    //Mostra apenas a tela que o usuário clicou
     const telaDestino = document.getElementById(`view-${abaId}`);
     if (telaDestino) {
         telaDestino.classList.remove('hidden');
         telaDestino.classList.add('block');
     }
 
-    //Reseta as cores de todos os botões do menu lateral para "inativo" (cinza)
     const menus = ['painel', 'analise', 'transacoes'];
     menus.forEach(menu => {
         const btn = document.getElementById(`menu-${menu}`);
-        btn.classList.remove('bg-blue-50', 'text-blue-600');
+        //Remove classes ativas
+        btn.classList.remove('bg-blue-50', 'dark:bg-blue-900/30', 'text-blue-600', 'dark:text-blue-400');
+        //Adiciona classes inativas
         btn.classList.add('text-slate-400');
     });
 
-    //Pinta o botão que foi clicado com a cor "ativa" (azul)
     const btnAtivo = document.getElementById(`menu-${abaId}`);
     if (btnAtivo) {
         btnAtivo.classList.remove('text-slate-400');
-        btnAtivo.classList.add('bg-blue-50', 'text-blue-600');
+        btnAtivo.classList.add('bg-blue-50', 'dark:bg-blue-900/30', 'text-blue-600', 'dark:text-blue-400');
     }
 }
 
-//DADOS DA ABA DE ANÁLISE (MEDO, DOMINÂNCIA E VOLUME)
-
-//Dicionário para traduzir o status do Medo/Ganância do inglês para o português
+//DADOS GLOBAIS (ABA DE ANÁLISE)
 const traducaoFng = {
-    "Extreme Fear": "Medo Extremo",
-    "Fear": "Medo",
-    "Neutral": "Neutro",
-    "Greed": "Ganância",
-    "Extreme Greed": "Ganância Extrema"
+    "Extreme Fear": "Medo Extremo", "Fear": "Medo", "Neutral": "Neutro",
+    "Greed": "Ganância", "Extreme Greed": "Ganância Extrema"
 };
 
 async function buscarDadosMercado() {
     try {
         const resposta = await fetch('/api/mercado');
         const dados = await resposta.json();
-        
         if(dados.error) throw new Error(dados.error);
 
-        //Atualiza Medo e Ganância
         const statusTraduzido = traducaoFng[dados.fng_class] || dados.fng_class;
-        
-        //Laranja para Ganância, Vermelho/Cinza para Medo
         let corStatus = "text-orange-500";
         if (dados.fng_value < 50) corStatus = "text-red-500";
         
         document.getElementById('valor-fng').innerHTML = `${dados.fng_value} / 100 <span class="text-xs ${corStatus}">(${statusTraduzido})</span>`;
-        
-        //Atualiza Dominância do Bitcoin
         document.getElementById('valor-dominancia').innerText = `${dados.btc_dominance.toFixed(1)}%`;
-        
-        //Atualiza Volume Global (Formatando para Bilhões para não ficar um número gigante)
         const volumeBilhoes = (dados.total_volume_usd / 1e9).toFixed(1);
         document.getElementById('valor-volume').innerText = `$ ${volumeBilhoes} Bilhões`;
 
     } catch (erro) {
         console.error("Erro ao buscar dados gerais do mercado:", erro);
-        document.getElementById('valor-fng').innerHTML = "Erro ao carregar";
     }
 }
 
-//Executa a busca dos dados do mercado ao abrir a página
-buscarDadosMercado();
-//Atualiza a cada 1 minuto (60000 ms)
-setInterval(buscarDadosMercado, 60000);
-
-
-
-// SISTEMA DE LOGIN, PERFIL E MEMÓRIA (LOCALSTORAGE)
-
+// 8. SISTEMA DE LOGIN (LocalStorage)
 function verificarAutenticacao() {
-    //Procura na memória do navegador se existe um "cryptoUsuario" salvo
     const usuarioSalvo = localStorage.getItem('cryptoUsuario');
-    
     const telaLogin = document.getElementById('tela-login');
     
     if (usuarioSalvo) {
-        //caso tenha, converte o texto da memória de volta para um Objeto
         const usuario = JSON.parse(usuarioSalvo);
-        
-        //escondendo a tela de login
         telaLogin.classList.add('hidden');
         
-        //pega a primeira letra do nome para o Ícone
         const inicial = usuario.nome.charAt(0).toUpperCase();
-        
-        //atualiza a tela com os dados do usuário!
         document.getElementById('icone-perfil-topo').innerText = inicial;
         document.getElementById('icone-perfil-grande').innerText = inicial;
         document.getElementById('texto-nome-perfil').innerText = usuario.nome;
         document.getElementById('texto-email-perfil').innerText = usuario.email;
         
-        //muda a saudação no painel
-        document.getElementById('saudacao-painel').innerText = `Bem-vindo(a) de volta, ${usuario.nome}!`;
-        
+        document.getElementById('saudacao-painel').innerText = `Bem-vindo(a), ${usuario.nome}!`;
     } else {
-        //caso nao tenha, garante que a tela de login fique visível
         telaLogin.classList.remove('hidden');
     }
 }
 
 function entrar() {
-    // Pega o que foi digitado nos campos
     const inputNome = document.getElementById('input-nome').value;
     const inputEmail = document.getElementById('input-email').value;
 
-    // Verifica se a pessoa não deixou em branco
     if (inputNome.trim() === '' || inputEmail.trim() === '') {
-        alert("Por favor, preencha seu Nome e E-mail para acessar.");
-        return; // Para a função aqui e não loga
+        alert("Por favor, preencha seu Nome e E-mail.");
+        return;
     }
 
-    // Cria o usuário
-    const usuario = {
-        nome: inputNome,
-        email: inputEmail
-    };
-
-    // salva na memória do navegador, transforma em texto
+    const usuario = { nome: inputNome, email: inputEmail };
     localStorage.setItem('cryptoUsuario', JSON.stringify(usuario));
-
-    // chama a verificação novamente para ele esconder a tela e atualizar os nomes
     verificarAutenticacao();
 }
 
 function sair() {
-    //apaga a memória!
     localStorage.removeItem('cryptoUsuario');
-    
-    //esconde a janelinha de perfil
     document.getElementById('dropdown-perfil').classList.add('hidden');
-    
-    //mostra a tela de login novamente
     verificarAutenticacao();
 }
 
 function togglePerfil() {
-    //abre e fecha a janelinha flutuante do perfil no canto superior direito
     document.getElementById('dropdown-perfil').classList.toggle('hidden');
 }
 
-//quando o arquivo carrega, a primeira coisa que ele faz é checar se já está logado
-verificarAutenticacao();
 
+//INICIALIZAÇÃO GERAL DA PÁGINA
+verificarAutenticacao();
+buscarPrecos();
+buscarDadosMercado();
+
+//Atualizações automáticas
+setInterval(buscarPrecos, 20000);
+setInterval(buscarDadosMercado, 60000);
+
+//Carrega o primeiro gráfico com atraso de 1 segundo
+setTimeout(() => { carregarGrafico('bitcoin', 'Bitcoin'); }, 1000);

@@ -14,13 +14,10 @@ templates = Jinja2Templates(directory="templates")
 async def read_item(request: Request):
     return templates.TemplateResponse(request=request, name="index.html")
 
-#NOVA ROTA
+#ROTA DE PREÇOS DINÂMICA
 @app.get("/api/precos")
-async def get_multiplos_precos():
-    #moedas que queremos monitorar
-    moedas = "bitcoin,ethereum,solana,binancecoin,cardano"
-    
-    # Passamos todas elas na mesma URL
+async def get_multiplos_precos(moedas: str = "bitcoin,ethereum,solana,binancecoin"):
+    #recebe a lista de moedas pela URL!
     url = f"https://api.coingecko.com/api/v3/simple/price?ids={moedas}&vs_currencies=brl,usd&include_24hr_change=true"
     
     try:
