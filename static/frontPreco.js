@@ -213,7 +213,7 @@ async function buscarDadosMercado() {
     }
 }
 
-// 8. SISTEMA DE LOGIN (LocalStorage)
+//SISTEMA DE LOGIN (LocalStorage)
 function verificarAutenticacao() {
     const usuarioSalvo = localStorage.getItem('cryptoUsuario');
     const telaLogin = document.getElementById('tela-login');

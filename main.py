@@ -14,52 +14,30 @@ templates = Jinja2Templates(directory="templates")
 async def read_item(request: Request):
     return templates.TemplateResponse(request=request, name="index.html")
 
-# ==========================================
-# 🧠 SISTEMA DE CACHE E PREÇOS
-# ==========================================
-cache_precos = {"dados": None, "ultima_atualizacao": 0}
-TEMPO_DE_CACHE = 60 
-
+#ROTA DE PREÇOS DINÂMICA
 @app.get("/api/precos")
 async def get_multiplos_precos(moedas: str = "bitcoin,ethereum,solana,binancecoin"):
-    agora = time.time()
-    
-    #VERIFICA O CACHE: Se faz menos de 60s, devolve da memória
-    if cache_precos["dados"] and (agora - cache_precos["ultima_atualizacao"] < TEMPO_DE_CACHE):
-        return cache_precos["dados"]
-
-    #CHAVE DA API
-    API_KEY = "CG-vgmBLJYWimHFCrM1uENExF3d"
-    
-    #BUSCA NA API REAL (Agora com a chave embutida)
-    url = f"https://api.coingecko.com/api/v3/simple/price?ids={moedas}&vs_currencies=brl,usd&include_24hr_change=true&x_cg_demo_api_key={API_KEY}"
+    #recebe a lista de moedas pela URL!
+    url = f"https://api.coingecko.com/api/v3/simple/price?ids={moedas}&vs_currencies=brl,usd&include_24hr_change=true"
     
     try:
         response = requests.get(url)
         data = response.json()
-        
-        # Só salva no cache se a API não retornar um erro de limite
-        if "error" not in data and "status" not in data:
-            cache_precos["dados"] = data
-            cache_precos["ultima_atualizacao"] = agora
-            
         return data
     except Exception as e:
         return {"error": str(e)}
-
-
+    
 #ROTA PARA O GRÁFICO E ANÁLISE
 @app.get("/api/historico/{coin}")
 async def get_historico(coin: str):
-    
-    # CHAVE DA API
-    API_KEY = "CG-vgmBLJYWimHFCrM1uENExF3d"
-    
-    url = f"https://api.coingecko.com/api/v3/coins/{coin}/market_chart?vs_currency=brl&days=7&x_cg_demo_api_key={API_KEY}"
-    
+    #busca o histórico da moeda específica nos últimos 7 dias na CoinGecko
+    url = f"https://api.coingecko.com/api/v3/coins/{coin}/market_chart?vs_currency=brl&days=7"
     try:
         response = requests.get(url)
-        return response.json()
+        data = response.json()
+        
+        #fazer pequenos tratamentos de dados no futuro
+        return data
     except Exception as e:
         return {"error": str(e)}
     
